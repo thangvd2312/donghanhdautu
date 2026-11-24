@@ -37,7 +37,7 @@ function serveFrontend(app: NestExpressApplication, webDist: string) {
   if (!existsSync(indexHtml)) return;
   // Bản build cố định trong suốt vòng đời process (deploy là restart), nên đọc một lần
   const indexTemplate = readFileSync(indexHtml, 'utf8');
-  const origin = (process.env.FRONTEND_ORIGIN ?? 'https://dautu.thangvu.io.vn').split(',')[0].trim();
+  const origin = (process.env.FRONTEND_ORIGIN ?? 'https://dautu.baibyte.com').split(',')[0].trim();
 
   // Bản nén sẵn lúc build (.br / .gz): trả thẳng nếu trình duyệt nhận, không nén lại mỗi request.
   // Chỉ áp cho /assets nên luồng SSE của cố vấn không bị ảnh hưởng.

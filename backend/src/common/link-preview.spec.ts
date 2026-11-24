@@ -3,7 +3,7 @@ import { pagePreview, withPreview } from './link-preview';
 const HTML = [
   '<title>Đồng Hành Đầu Tư</title>',
   '<meta name="description" content="mặc định" />',
-  '<meta property="og:url" content="https://dautu.thangvu.io.vn/" />',
+  '<meta property="og:url" content="https://dautu.baibyte.com/" />',
   '<meta property="og:title" content="Đồng Hành Đầu Tư" />',
   '<meta property="og:description" content="mặc định" />',
   '<meta name="twitter:title" content="Đồng Hành Đầu Tư" />',
@@ -45,11 +45,11 @@ describe('pagePreview', () => {
 
 describe('withPreview', () => {
   it('thay tiêu đề, mô tả, og:url; giữ phần còn lại', () => {
-    const out = withPreview(HTML, pagePreview('/stock/FPT'), 'https://dautu.thangvu.io.vn/');
+    const out = withPreview(HTML, pagePreview('/stock/FPT'), 'https://dautu.baibyte.com/');
     expect(out).toContain('<title>Cổ phiếu FPT · Đồng Hành Đầu Tư</title>');
     expect(out).toContain('<meta property="og:title" content="Cổ phiếu FPT · Đồng Hành Đầu Tư" />');
     expect(out).toContain('<meta name="twitter:title" content="Cổ phiếu FPT · Đồng Hành Đầu Tư" />');
-    expect(out).toContain('<meta property="og:url" content="https://dautu.thangvu.io.vn/stock/FPT" />');
+    expect(out).toContain('<meta property="og:url" content="https://dautu.baibyte.com/stock/FPT" />');
     expect(out).not.toContain('mặc định');
   });
 
