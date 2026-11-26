@@ -61,12 +61,12 @@ export class HeartbeatService implements OnModuleDestroy {
   async status(now: Date = new Date()): Promise<WorkerStatus> {
     try {
       const row = await this.prisma.workerHeartbeat.findUnique({ where: { name: this.name } });
-      if (!row) return { ok: false, beatAgoSec: null };
+      if (!row) return { ok: false, beatAgoSec: null, version: null };
       const age = Math.max(0, now.getTime() - row.beatAt.getTime());
-      return { ok: age <= HEARTBEAT_STALE_MS, beatAgoSec: Math.round(age / 1000) };
+      return { ok: age <= HEARTBEAT_STALE_MS, beatAgoSec: Math.round(age / 1000), version: row.version };
     } catch (e) {
       this.log.warn(`Đọc nhịp tim worker lỗi: ${(e as Error).message}`);
-      return { ok: false, beatAgoSec: null };
+      return { ok: false, beatAgoSec: null, version: null };
     }
   }
 }

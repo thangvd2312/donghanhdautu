@@ -13,7 +13,7 @@ afterAll(async () => {
 
 describe('nhịp tim worker (PostgreSQL)', () => {
   it('chưa có nhịp nào thì không ok', async () => {
-    await expect(heartbeat.status()).resolves.toEqual({ ok: false, beatAgoSec: null });
+    await expect(heartbeat.status()).resolves.toEqual({ ok: false, beatAgoSec: null, version: null });
   });
 
   it('start() ghi nhịp đầu tiên ngay với phiên bản và lúc khởi động', async () => {
@@ -34,7 +34,11 @@ describe('nhịp tim worker (PostgreSQL)', () => {
     expect(await prisma.workerHeartbeat.count({ where: { name } })).toBe(1);
     const row = await prisma.workerHeartbeat.findUniqueOrThrow({ where: { name } });
     expect(row.beatAt.getTime()).toBe(t1.getTime());
-    await expect(heartbeat.status(new Date(t1.getTime() + 20_000))).resolves.toEqual({ ok: true, beatAgoSec: 20 });
+    await expect(heartbeat.status(new Date(t1.getTime() + 20_000))).resolves.toEqual({
+      ok: true,
+      beatAgoSec: 20,
+      version: 'dev',
+    });
   });
 
   it('quá 90 giây không có nhịp thì không ok', async () => {
@@ -62,6 +66,6 @@ describe('nhịp tim worker (PostgreSQL)', () => {
       { workerHeartbeat: { findUnique: () => Promise.reject(new Error('db')) } } as never,
       name,
     );
-    await expect(broken.status()).resolves.toEqual({ ok: false, beatAgoSec: null });
+    await expect(broken.status()).resolves.toEqual({ ok: false, beatAgoSec: null, version: null });
   });
 });
