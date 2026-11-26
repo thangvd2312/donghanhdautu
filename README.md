@@ -58,7 +58,7 @@ Rollback: revert commit `dautu: <sha>` trong repo k8s-infra. Xem thêm README c�
 
 - Hai Deployment cùng image: `dautu` (web: `/api`, socket.io, `frontend/dist`, poll bảng giá realtime) và `dautu-worker` (`dist/worker.js`, đúng 1 bản: cron, hàng đợi bản tin, Telegram / Web Push). Mỗi lượt việc định kỳ giữ khoá tư vấn PostgreSQL nên không bao giờ chạy trùng. Chạy local cần việc nền thì mở thêm `npm run start:worker:dev` (trong `backend/`).
 - Biến môi trường production: Secret `apps/dautu-env` trong cụm (không nằm trong git).
-- Postgres 16: StatefulSet `postgres` trong cụm, dữ liệu trên Longhorn (2 bản sao ZBook + Jerry). Backup: CronJob `db-backup` 6 tiếng/lần và trước mỗi lần deploy, lên Cloudflare R2 (restic).
+- Postgres 16: CloudNativePG cluster `dautu-pg` trong cụm (k8s-infra `apps/dautu-db/`): 2 instance (primary ZBook, replica Jerry) trên ổ cục bộ, tự failover khi primary chết; app nối qua Service `dautu-pg-rw`. Backup: WAL liên tục + base backup hằng ngày lên Cloudflare R2 (khôi phục được về bất kỳ thời điểm nào trong 30 ngày), thêm `pg_dump` 6 tiếng/lần và trước mỗi lần deploy (CronJob `db-backup`).
 - Domain `dautu.baibyte.com` đi qua Cloudflare Tunnel (`cloudflared` trong cụm) → Service `dautu:4200`.
 - `/api/health`: `ok`, `version` (commit web đang chạy), `worker` (`ok`, `beatAgoSec`, `version`).
 - Đối soát sổ giao dịch với bảng `Holding` (không sửa dữ liệu, thoát mã 1 nếu lệch): `cd ~/apps/dautu/backend && node --env-file=../.env dist/portfolio/reconcile.js`.
