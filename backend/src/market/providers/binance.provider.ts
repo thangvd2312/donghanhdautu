@@ -5,6 +5,12 @@ import type { Candle } from './vietcap/history.adapter';
 
 const WS_URL = 'wss://stream.binance.com:9443/ws/!miniTicker@arr';
 const REST = 'https://api.binance.com/api/v3';
+/**
+ * Binance đẩy !miniTicker@arr khoảng mỗi giây. Im lặng lâu hơn mức này = kết nối chết lặng: mạng đứt rồi có lại nhưng
+ * socket vẫn "ESTABLISHED", không có sự kiện close nên không bao giờ tự kết nối lại (sự cố 2026-11-27: giá đứng 7 giờ).
+ */
+export const WS_STALE_MS = 60_000;
+const WS_WATCHDOG_MS = 15_000;
 
 /** Các coin hiển thị trên bảng giá mặc định */
 export const FEATURED_COINS = [
@@ -35,6 +41,9 @@ export class BinanceProvider implements OnModuleDestroy {
   private log = new Logger(BinanceProvider.name);
   private ws: WebSocket | null = null;
   private stopped = false;
+  private watchdog: NodeJS.Timeout | null = null;
+  /** Lần cuối websocket mở hoặc nhận tin nhắn (chỉ websocket, không tính REST) */
+  private wsAliveAt = 0;
   readonly quotes = new Map<string, CryptoQuote>();
   /** Lần cuối nhận được giá (websocket hoặc REST) */
   lastMessageAt: Date | null = null;
@@ -43,18 +52,39 @@ export class BinanceProvider implements OnModuleDestroy {
   async start() {
     await this.refreshRest();
     this.connect();
+    this.watchdog = setInterval(() => this.checkStalled(), WS_WATCHDOG_MS);
   }
 
   onModuleDestroy() {
     this.stopped = true;
+    if (this.watchdog) clearInterval(this.watchdog);
     this.ws?.close();
   }
 
+  /**
+   * Websocket im lặng quá WS_STALE_MS thì cắt hẳn (terminate, không chờ bắt tay đóng); sự kiện close sẽ kết nối lại.
+   * Lấy giá REST ngay để bảng giá không đứng trong lúc chờ. Trả true khi đã cắt.
+   */
+  checkStalled(now = Date.now()): boolean {
+    if (this.stopped || !this.ws || now - this.wsAliveAt <= WS_STALE_MS) return false;
+    this.log.warn(`Binance websocket im lặng ${Math.round((now - this.wsAliveAt) / 1000)}s, cắt và kết nối lại`);
+    this.wsAliveAt = now; // không cắt lặp lại trong lúc đang chờ kết nối lại
+    this.ws.terminate();
+    void this.refreshRest();
+    return true;
+  }
+
   private connect() {
-    const ws = new WebSocket(WS_URL);
+    // handshakeTimeout: bắt tay treo (mạng chập chờn) thì báo lỗi + close để vòng thử lại chạy tiếp
+    const ws = new WebSocket(WS_URL, { handshakeTimeout: 15_000 });
     this.ws = ws;
-    ws.on('open', () => this.log.log('Đã kết nối Binance websocket'));
+    this.wsAliveAt = Date.now();
+    ws.on('open', () => {
+      this.wsAliveAt = Date.now();
+      this.log.log('Đã kết nối Binance websocket');
+    });
     ws.on('message', (raw) => {
+      this.wsAliveAt = Date.now();
       try {
         // binaryType mặc định của ws là nodebuffer
         const arr = JSON.parse((raw as Buffer).toString()) as BinanceMini[];
