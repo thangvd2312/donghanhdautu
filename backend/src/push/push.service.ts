@@ -28,7 +28,14 @@ export class PushService implements OnApplicationBootstrap, OnModuleDestroy, Bef
    */
   startDelivery() {
     if (this.timer) return;
-    this.timer = setInterval(() => void this.delivery.processQueue(), 10_000);
+    // Bắt lỗi ở đây: DB tạm không với tới (mạng chập chờn) mà để Promise reject trôi đi thì Node tắt cả worker
+    this.timer = setInterval(
+      () =>
+        void this.delivery
+          .processQueue()
+          .catch((e: Error) => this.log.warn(`Gửi hàng đợi Web Push lỗi, thử lại lượt sau: ${e.message}`)),
+      10_000,
+    );
     this.timer.unref();
   }
 

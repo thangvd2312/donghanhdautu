@@ -37,7 +37,14 @@ export class TelegramService implements OnApplicationBootstrap, OnModuleDestroy,
   start(jobs: JobRunner) {
     if (!this.api.enabled || this.timer) return;
     if (process.env.TELEGRAM_POLLING !== 'false') void this.poller.poll(jobs);
-    this.timer = setInterval(() => void this.delivery.processQueue(), 10_000);
+    // Bắt lỗi ở đây: DB tạm không với tới (mạng chập chờn) mà để Promise reject trôi đi thì Node tắt cả worker
+    this.timer = setInterval(
+      () =>
+        void this.delivery
+          .processQueue()
+          .catch((e: Error) => this.log.warn(`Gửi hàng đợi Telegram lỗi, thử lại lượt sau: ${e.message}`)),
+      10_000,
+    );
     this.timer.unref();
   }
 
