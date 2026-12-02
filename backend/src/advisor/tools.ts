@@ -7,10 +7,11 @@ import { CryptoMarketProvider } from '../market/providers/crypto-market.provider
 import { searchCryptoNews } from '../news/crypto-news';
 import { searchNews } from '../news/news-feeds';
 import { NewsReviewService } from '../news/news-review.service';
+import { PageReaderService } from './page-reader.service';
 import { classifySource } from './source-tiers';
 import { AdvisorToolData } from './tool-data';
 import { hostOf } from './tool-format';
-import { WebService } from './web.service';
+import { WebSearchService } from './web-search/web-search.service';
 
 const SymbolInput = z.object({ symbol: z.string().min(1).max(20) });
 const CompareInput = z.object({ symbols: z.array(z.string().min(1).max(10)).min(2).max(10) });
@@ -35,7 +36,8 @@ export class AdvisorTools {
     private data: AdvisorToolData,
     private market: MarketService,
     private news: NewsReviewService,
-    private web: WebService,
+    private webSearch: WebSearchService,
+    private pageReader: PageReaderService,
     private macro: MacroService,
     private cryptoMarket: CryptoMarketProvider,
   ) {
@@ -231,11 +233,11 @@ export class AdvisorTools {
         schema: SearchInput,
         label: (i) => `Tìm trên web: "${String(i.query)}"`,
         run: async (i: z.infer<typeof SearchInput>) => ({
-          source: 'Kết quả tìm kiếm web (MiniMax Search). Trích dẫn bằng link gốc của từng kết quả, kèm ngày đăng.',
+          source: `Kết quả tìm kiếm web (${this.webSearch.providerName}). Trích dẫn bằng link gốc của từng kết quả, kèm ngày đăng.`,
           tierNote:
             'sourceTier: 1 = chính thức, 2 = báo chí/tổ chức uy tín, 3 = thứ cấp (không dùng làm nguồn cho số liệu, chính sách)',
           searchedAt: new Date().toISOString(),
-          results: (await this.web.search(i.query)).map((r) => {
+          results: (await this.webSearch.search(i.query)).map((r) => {
             const c = classifySource(r.url);
             return { ...r, domain: c.domain, sourceTier: c.tier, sourceType: c.tierLabel };
           }),
@@ -255,7 +257,7 @@ export class AdvisorTools {
         schema: UrlInput,
         label: (i) => `Đọc bài: ${hostOf(String(i.url))}`,
         run: async (i: z.infer<typeof UrlInput>) => {
-          const page = await this.web.readPage(i.url);
+          const page = await this.pageReader.read(i.url);
           const c = classifySource(page.url);
           return { ...page, domain: c.domain, sourceTier: c.tier, sourceType: c.tierLabel };
         },
@@ -263,14 +265,13 @@ export class AdvisorTools {
     };
   }
 
-  /** basic = true: chỉ các tool tự định nghĩa, không web search (dùng cho router bên thứ ba) */
   /**
-   * basic = true: chỉ tool tự định nghĩa (router bên thứ ba). Khi đó tìm web dùng search_web (MiniMax) nếu có key.
+   * basic = true: chỉ tool tự định nghĩa (router bên thứ ba). Khi đó tìm web dùng search_web (Tavily/MiniMax) nếu có key.
    * basic = false: API Anthropic chính thức — dùng web_search phía server (có trích dẫn), bỏ search_web để khỏi trùng.
    */
   list(basic = false): Anthropic.Beta.BetaToolUnion[] {
     const own = Object.values(this.defs).filter((d) => {
-      if (d.tool.name === 'search_web') return basic && this.web.searchEnabled;
+      if (d.tool.name === 'search_web') return basic && this.webSearch.enabled;
       return true;
     });
     if (basic) return own.map((d) => d.tool);

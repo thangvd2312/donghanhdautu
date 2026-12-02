@@ -1,15 +1,7 @@
 import { Readability } from '@mozilla/readability';
-import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { isIP } from 'net';
+import { Injectable } from '@nestjs/common';
 import { JSDOM, VirtualConsole } from 'jsdom';
-
-interface SearchHit {
-  title: string;
-  url: string;
-  snippet: string;
-  date: string | null;
-}
+import { isIP } from 'net';
 
 interface PageContent {
   url: string;
@@ -23,59 +15,19 @@ interface PageContent {
 
 const MAX_CHARS = 8000;
 const MAX_HTML_BYTES = 3 * 1024 * 1024;
+const TIMEOUT_MS = 20_000;
 const UA =
   'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36';
 
-/**
- * Tìm kiếm web và đọc bài cho cố vấn:
- *  - search(): API tìm kiếm của MiniMax, trả kết quả thô (tiêu đề, link, đoạn trích, ngày) để model tự đọc và trích nguồn
- *  - readPage(): tải trang và rút phần nội dung chính bằng Readability
- */
+/** Tải trang web công cộng và rút phần nội dung chính bằng Readability (chặn truy cập địa chỉ nội bộ). */
 @Injectable()
-export class WebService {
-  private log = new Logger(WebService.name);
-  private key: string | null;
-
-  constructor(config: ConfigService) {
-    this.key = config.get<string>('MINIMAX_API_KEY') || null;
-  }
-
-  get searchEnabled() {
-    return !!this.key;
-  }
-
-  async search(query: string): Promise<SearchHit[]> {
-    if (!this.key) throw new Error('Chưa cấu hình MINIMAX_API_KEY');
-    const r = await fetch('https://api.minimax.io/v1/coding_plan/search', {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${this.key}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ q: query }),
-      signal: AbortSignal.timeout(20000),
-    });
-    if (!r.ok) throw new Error(`MiniMax search ${r.status}`);
-    const d = (await r.json()) as {
-      organic?: { title?: string; link?: string; snippet?: string; date?: string }[];
-      base_resp?: { status_code: number; status_msg: string };
-    };
-    if (d.base_resp && d.base_resp.status_code !== 0) {
-      throw new Error(`MiniMax search: ${d.base_resp.status_msg}`);
-    }
-    return (d.organic ?? [])
-      .filter((o) => o.link && o.title)
-      .map((o) => ({
-        title: o.title!.trim(),
-        url: o.link!,
-        snippet: (o.snippet ?? '').trim(),
-        date: o.date ?? null,
-      }));
-  }
-
-  async readPage(rawUrl: string): Promise<PageContent> {
+export class PageReaderService {
+  async read(rawUrl: string): Promise<PageContent> {
     const url = this.assertPublicUrl(rawUrl);
     const r = await fetch(url, {
       headers: { 'User-Agent': UA, Accept: 'text/html,application/xhtml+xml' },
       redirect: 'follow',
-      signal: AbortSignal.timeout(20000),
+      signal: AbortSignal.timeout(TIMEOUT_MS),
     });
     if (!r.ok) throw new Error(`Không tải được trang (HTTP ${r.status})`);
     const type = r.headers.get('content-type') ?? '';
@@ -85,8 +37,9 @@ export class WebService {
     const html = (await r.text()).slice(0, MAX_HTML_BYTES);
 
     // Tắt log lỗi CSS/JS của jsdom — trang báo thường có nhiều stylesheet lạ
+    const finalUrl = r.url || url;
     const virtualConsole = new VirtualConsole();
-    const dom = new JSDOM(html, { url: r.url, virtualConsole });
+    const dom = new JSDOM(html, { url: finalUrl, virtualConsole });
     const doc = dom.window.document;
     const meta = (sel: string) => doc.querySelector(sel)?.getAttribute('content') ?? null;
     const publishedAt =
@@ -100,7 +53,7 @@ export class WebService {
     const text = (article?.textContent ?? doc.body?.textContent ?? '').replace(/\s+/g, ' ').trim();
     if (!text) throw new Error('Không rút được nội dung từ trang');
     return {
-      url: r.url,
+      url: finalUrl,
       title: article?.title || doc.title || url,
       siteName: article?.siteName ?? meta('meta[property="og:site_name"]'),
       publishedAt,
